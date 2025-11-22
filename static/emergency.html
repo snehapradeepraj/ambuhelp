@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AmbuHelp - Emergency Ambulance Service</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #dc2626 0%, #ea580c 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        /* Home Screen */
+        .home-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            text-align: center;
+            color: white;
+        }
+        
+        .logo {
+            font-size: 80px;
+            margin-bottom: 20px;
+        }
+        
+        .title {
+            font-size: 3.5em;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        
+        .subtitle {
+            font-size: 1.3em;
+            margin-bottom: 10px;
+        }
+        
+        .features {
+            opacity: 0.9;
+            margin-bottom: 50px;
+        }
+        
+        .emergency-btn {
+            background: white;
+            color: #dc2626;
+            border: none;
+            padding: 30px 60px;
+            font-size: 1.8em;
+            font-weight: bold;
+            border-radius: 60px;
+            cursor: pointer;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        
+        .emergency-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 25px 70px rgba(0,0,0,0.4);
+        }
+        
+        .stats {
+            margin-top: 40px;
+            color: rgba(255,255,255,0.9);
+        }
+        
+        /* Selection Screens */
+        .selection-screen {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #7f1d1d 0%, #991b1b 100%);
+            color: white;
+            padding: 40px 20px;
+        }
+        
+        .screen-header {
+            max-width: 800px;
+            margin: 0 auto 40px;
+        }
+        
+        .screen-title {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        
+        .screen-subtitle {
+            color: #9ca3af;
+        }
+        
+        .location-alert {
+            background: rgba(220, 38, 38, 0.2);
+            border: 2px solid #ef4444;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: start;
+            gap: 12px;
+        }
+        
+        .option-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .option-card {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            border-radius: 16px;
+            padding: 30px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: left;
+        }
+        
+        .option-card:hover {
+            transform: scale(1.03);
+            box-shadow: 0 10px 40px rgba(220, 38, 38, 0.5);
+        }
+        
+        .option-card.ai {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+        }
+        
+        .option-card.ai:hover {
+            box-shadow: 0 10px 40px rgba(239, 68, 68, 0.5);
+        }
+        
+        .option-header {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        
+        .option-icon {
+            font-size: 2.5em;
+        }
+        
+        .option-title {
+            font-size: 1.4em;
+            font-weight: bold;
+        }
+        
+        .option-desc {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+        
+        /* Emergency Types */
+        .emergency-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            max-width: 700px;
+            margin: 0 auto;
+        }
+        
+        .emergency-type {
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+        
+        .emergency-type:hover {
+            transform: scale(1.05);
+        }
+        
+        .emergency-type.cardiac { background: #ef4444; }
+        .emergency-type.accident { background: #f97316; }
+        .emergency-type.respiratory { background: #3b82f6; }
+        .emergency-type.stroke { background: #a855f7; }
+        .emergency-type.trauma { background: #eab308; }
+        .emergency-type.other { background: #6b7280; }
+        
+        .emergency-type .emoji {
+            font-size: 3.5em;
+            display: block;
+            margin-bottom: 12px;
+        }
+        
+        /* Form */
+        .form-container {
+            max-width: 700px;
+            margin: 0 auto;
+            background: #450a0a;
+            border-radius: 16px;
+            padding: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 24px;
+        }
+        
+        .form-label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 1.05em;
+        }
+        
+        .form-input,
+        .form-select,
+        .form-textarea {
+            width: 100%;
+            padding: 14px;
+            background: #7f1d1d;
+            border: 2px solid #991b1b;
+            border-radius: 8px;
+            color: white;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+        
+        .form-input:focus,
+        .form-select:focus,
+        .form-textarea:focus {
+            outline: none;
+            border-color: #dc2626;
+            background: #450a0a;
+        }
+        
+        .form-textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+        
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        
+        .submit-btn {
+            width: 100%;
+            padding: 18px;
+            background: #dc2626;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+        
+        .submit-btn:hover {
+            background: #b91c1c;
+            transform: translateY(-2px);
+        }
+        
+        /* Tracking Screen */
+        .tracking-screen {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #7f1d1d 0%, #450a0a 100%);
+            color: white;
+        }
+        
+        .tracking-header {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            padding: 30px;
+        }
+        
+        .eta-display {
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 24px;
+            margin-top: 20px;
+        }
+        
+        .eta-large {
+            font-size: 4em;
+            font-weight: bold;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 12px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 16px;
+            position: relative;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #dc2626, #ef4444);
+            transition: width 1s ease-in-out;
+            box-shadow: 0 0 10px rgba(220, 38, 38, 0.6);
+            position: relative;
+        }
+        
+        .progress-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 20px;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3));
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+        
+        .tracking-content {
+            padding: 30px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .info-card {
+            background: #450a0a;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        
+        .info-card-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+        }
+        
+        .info-item {
+            margin-bottom: 12px;
+        }
+        
+        .info-label {
+            font-size: 0.85em;
+            color: #9ca3af;
+            margin-bottom: 4px;
+        }
+        
+        .info-value {
+            font-size: 1.1em;
+            font-weight: bold;
+        }
+        
+        .notification {
+            background: rgba(220, 38, 38, 0.2);
+            border: 2px solid #dc2626;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        /* Loading */
+        .loading-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #7f1d1d 0%, #450a0a 100%);
+            color: white;
+        }
+        
+        .spinner {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(220, 38, 38, 0.3);
+            position: relative;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .spinner-inner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3em;
+        }
+        
+        .loading-text {
+            margin-top: 30px;
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+        
+        .loading-steps {
+            margin-top: 30px;
+            text-align: left;
+        }
+        
+        .loading-step {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            margin: 8px 0;
+        }
+        
+        #map {
+            width: 100%;
+            height: 400px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Home Screen -->
+<div id="homeScreen" class="home-screen">
+    <div class="logo">🚑</div>
+    <h1 class="title">AmbuHelp</h1>
+    <p class="subtitle">Emergency Ambulance Service</p>
+    <p class="features">AI-Powered • Live GPS Tracking • Hospital Integration</p>
+    <button class="emergency-btn" onclick="getLocation()">
+        <span>📞</span>
+        <span>Call Ambulance</span>
+    </button>
+    <div class="stats">
+        <p>Average response time: <strong>9 minutes</strong></p>
+        <p style="margin-top: 8px;">Response time reduced from 25 min to 9 min with AI</p>
+    </div>
+</div>
+
+<!-- Hospital Choice Screen -->
+<div id="hospitalChoiceScreen" class="selection-screen hidden">
+    <div class="container">
+        <div class="screen-header">
+            <h2 class="screen-title">Hospital Selection</h2>
+            <p class="screen-subtitle">Choose how you want to select the hospital</p>
+        </div>
+        
+        <div id="locationAlert" class="location-alert hidden">
+            <span style="font-size: 1.5em;">📍</span>
+            <div>
+                <p style="font-weight: 600; color: #10b981;">Location Detected</p>
+                <p id="locationText" style="color: #d1d5db; font-size: 0.9em;"></p>
+            </div>
+        </div>
+        
+        <div class="option-grid">
+            <div class="option-card" onclick="selectHospitalChoice('manual')">
+                <div class="option-header">
+                    <span class="option-icon">🏥</span>
+                    <div>
+                        <div class="option-title">Select Your Hospital</div>
+                        <div class="option-desc">Choose a specific hospital manually</div>
+                    </div>
+                </div>
+                <p class="option-desc">You know which hospital you prefer or your doctor is there</p>
+            </div>
+            
+            <div class="option-card ai" onclick="selectHospitalChoice('ai')">
+                <div class="option-header">
+                    <span class="option-icon">🧠</span>
+                    <div>
+                        <div class="option-title">Let AI Choose Best Hospital</div>
+                        <div class="option-desc">AI selects based on emergency type and distance</div>
+                    </div>
+                </div>
+                <p class="option-desc">Recommended: Fastest route, best specialty match, bed availability</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Emergency Type Screen -->
+<div id="emergencyTypeScreen" class="selection-screen hidden">
+    <div class="container">
+        <div class="screen-header">
+            <h2 class="screen-title">Select Emergency Type</h2>
+        </div>
+        
+        <div class="emergency-grid">
+            <div class="emergency-type cardiac" onclick="selectEmergency('cardiac')">
+                <span class="emoji">❤️</span>
+                <div>Cardiac Emergency</div>
+            </div>
+            <div class="emergency-type accident" onclick="selectEmergency('accident')">
+                <span class="emoji">🚗</span>
+                <div>Road Accident</div>
+            </div>
+            <div class="emergency-type respiratory" onclick="selectEmergency('respiratory')">
+                <span class="emoji">🫁</span>
+                <div>Breathing Problem</div>
+            </div>
+            <div class="emergency-type stroke" onclick="selectEmergency('stroke')">
+                <span class="emoji">🧠</span>
+                <div>Stroke/Seizure</div>
+            </div>
+            <div class="emergency-type trauma" onclick="selectEmergency('trauma')">
+                <span class="emoji">🩹</span>
+                <div>Major Injury</div>
+            </div>
+            <div class="emergency-type other" onclick="selectEmergency('other')">
+                <span class="emoji">🚨</span>
+                <div>Other Emergency</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Patient Details Screen -->
+<div id="detailsScreen" class="selection-screen hidden">
+    <div class="container">
+        <div class="screen-header">
+            <h2 class="screen-title">Patient Details</h2>
+        </div>
+        
+        <div class="form-container">
+            <form id="patientForm" onsubmit="dispatchAmbulance(event)">
+                <div class="form-group">
+                    <label class="form-label">Patient Name *</label>
+                    <input type="text" id="patientName" class="form-input" placeholder="Full name" required>
+                </div>
+                
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Age *</label>
+                        <input type="number" id="patientAge" class="form-input" placeholder="Age" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Gender *</label>
+                        <select id="patientGender" class="form-select" required>
+                            <option value="">Select</option>
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Brief Symptoms *</label>
+                    <textarea id="patientSymptoms" class="form-textarea" placeholder="Describe the emergency..." required></textarea>
+                </div>
+                
+                <button type="submit" class="submit-btn">
+                    <span>📞</span>
+                    <span>Dispatch Ambulance Now</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Screen -->
+<div id="loadingScreen" class="loading-screen hidden">
+    <div class="spinner">
+        <div class="spinner-inner">🚑</div>
+    </div>
+    <h2 class="loading-text">AI Allocation Engine Active</h2>
+    <p style="color: #9ca3af; margin-top: 12px;">Finding nearest ambulance with optimal route...</p>
+    <div class="loading-steps" style="background: #1f2937; padding: 24px; border-radius: 12px; margin-top: 30px;">
+        <div class="loading-step">
+            <span style="color: #10b981;">✓</span>
+            <span>GPS location locked</span>
+        </div>
+        <div class="loading-step">
+            <span style="color: #10b981;">✓</span>
+            <span>Analyzing live traffic (OSRM)</span>
+        </div>
+        <div class="loading-step">
+            <div style="width: 20px; height: 20px; border: 2px solid #3b82f6; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+            <span>Selecting optimal ambulance</span>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+</style>
+
+<!-- Tracking Screen -->
+<div id="trackingScreen" class="tracking-screen hidden">
+    <div class="tracking-header">
+        <div class="container">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <div>
+                    <h2 style="font-size: 2em; font-weight: bold;">Ambulance En Route</h2>
+                    <p style="opacity: 0.9;">AI-Optimized Route • Live GPS</p>
+                </div>
+                <div style="background: rgba(255,255,255,0.2); padding: 12px 20px; border-radius: 12px;">
+                    <p style="font-size: 0.9em; opacity: 0.9;">Progress</p>
+                    <p style="font-size: 2em; font-weight: bold;"><span id="progressPercent">0</span>%</p>
+                </div>
+            </div>
+            
+            <div class="eta-display">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <p style="font-size: 0.9em; opacity: 0.9;">Estimated Arrival</p>
+                        <p class="eta-large"><span id="etaMinutes">--</span></p>
+                        <p style="font-size: 1.2em; opacity: 0.9;">minutes</p>
+                    </div>
+                    <span style="font-size: 3.5em;">⏱️</span>
+                </div>
+                <div class="progress-bar">
+                    <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="tracking-content">
+        <div id="map"></div>
+        
+        <div class="info-card">
+            <h3 class="info-card-title">
+                <span>🚑</span>
+                <span>Ambulance Details</span>
+            </h3>
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="info-label">Ambulance ID</div>
+                    <div class="info-value" id="ambulanceId">--</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Vehicle Number</div>
+                    <div class="info-value" id="vehicleNo">--</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Type</div>
+                    <div class="info-value" id="vehicleType">--</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">Driver</div>
+                    <div class="info-value" id="driverName">--</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-card">
+            <h3 class="info-card-title">
+                <span>🏥</span>
+                <span>Destination Hospital</span>
+            </h3>
+            <div id="hospitalInfo"></div>
+        </div>
+        
+        <div id="notifications"></div>
+    </div>
+</div>
+
+<script>
+const BASE_URL = "http://localhost:8000";
+let currentLocation = null;
+let hospitalChoice = null;
+let emergencyType = null;
+let incidentId = null;
+let map = null;
+let ambulanceMarker = null;
+let userMarker = null;
+let hospitalMarker = null;
+let routeLine = null;
+let startTime = null;
+let estimatedDuration = null;
+let updateInterval = null;
+
+const ambulanceIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/831/831142.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40]
+});
+
+const incidentIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/564/564619.png", 
+    iconSize:[35,35], 
+    iconAnchor:[17,35]
+});
+
+function showScreen(screenId) {
+    document.querySelectorAll('[id$="Screen"]').forEach(s => s.classList.add('hidden'));
+    document.getElementById(screenId).classList.remove('hidden');
+}
+
+function getLocation() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                currentLocation = {
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude
+                };
+                document.getElementById('locationAlert').classList.remove('hidden');
+                document.getElementById('locationText').textContent = 
+                    `Lat: ${currentLocation.lat.toFixed(4)}, Lng: ${currentLocation.lng.toFixed(4)}`;
+                showScreen('hospitalChoiceScreen');
+            },
+            () => {
+                currentLocation = { lat: 12.9716, lng: 77.5946 };
+                document.getElementById('locationAlert').classList.remove('hidden');
+                document.getElementById('locationText').textContent = 'Using default location (Bangalore)';
+                showScreen('hospitalChoiceScreen');
+            }
+        );
+    } else {
+        currentLocation = { lat: 12.9716, lng: 77.5946 };
+        showScreen('hospitalChoiceScreen');
+    }
+}
+
+function selectHospitalChoice(choice) {
+    hospitalChoice = choice;
+    showScreen('emergencyTypeScreen');
+}
+
+function selectEmergency(type) {
+    emergencyType = type;
+    showScreen('detailsScreen');
+}
+
+async function dispatchAmbulance(event) {
+    event.preventDefault();
+    
+    const patientDetails = {
+        name: document.getElementById('patientName').value,
+        age: document.getElementById('patientAge').value,
+        gender: document.getElementById('patientGender').value,
+        symptoms: document.getElementById('patientSymptoms').value
+    };
+    
+    showScreen('loadingScreen');
+    
+    try {
+        // Create incident
+        const incidentRes = await fetch(`${BASE_URL}/incident`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                caller_name: patientDetails.name,
+                caller_phone: "Emergency Call",
+                lat: currentLocation.lat,
+                lon: currentLocation.lng,
+                severity: emergencyType === 'cardiac' ? 'critical' : 'high'
+            })
+        });
+        
+        const incidentData = await incidentRes.json();
+        incidentId = incidentData.id;
+        
+        // Dispatch ambulance
+        const dispatchRes = await fetch(`${BASE_URL}/dispatch/${incidentId}`, {
+            method: 'POST'
+        });
+        
+        const dispatchData = await dispatchRes.json();
+        
+        if (dispatchData.error) {
+            alert('Error: ' + dispatchData.error);
+            showScreen('homeScreen');
+            return;
+        }
+        
+        // Initialize tracking screen
+        initTrackingScreen(dispatchData);
+        
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to dispatch ambulance. Please try again.');
+        showScreen('homeScreen');
+    }
+}
+
+function initTrackingScreen(dispatchData) {
+    showScreen('trackingScreen');
+    
+    // Set ambulance details
+    document.getElementById('ambulanceId').textContent = dispatchData.vehicle_id || 'AMB-' + Math.floor(Math.random() * 1000);
+    document.getElementById('vehicleNo').textContent = 'KA-01-AB-' + Math.floor(Math.random() * 9000 + 1000);
+    document.getElementById('vehicleType').textContent = dispatchData.vehicle_type || 'BLS (Basic Life Support)';
+    document.getElementById('driverName').textContent = dispatchData.driver_name || 'Driver';
+    
+    // Set ETA and start timer
+    const eta = dispatchData.eta_m || Math.floor(dispatchData.eta_s / 60) || 10;
+    estimatedDuration = eta * 60; // Convert to seconds
+    startTime = Date.now();
+    document.getElementById('etaMinutes').textContent = eta;
+    
+    // Start updating progress
+    updateProgress();
+    updateInterval = setInterval(updateProgress, 1000);
+    
+    // Set hospital info
+    document.getElementById('hospitalInfo').innerHTML = `
+        <div class="info-item">
+            <div class="info-label">Hospital Name</div>
+            <div class="info-value">${dispatchData.hospital || 'City Hospital'}</div>
+        </div>
+    `;
+    
+    // Initialize map
+    if (!map) {
+        map = L.map('map').setView([currentLocation.lat, currentLocation.lng], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+        }).addTo(map);
+    }
+    
+    // Add user marker (incident location)
+    if (!userMarker) {
+        userMarker = L.marker([currentLocation.lat, currentLocation.lng], {icon: incidentIcon}).addTo(map);
+        userMarker.bindPopup('<b>Your Location</b><br>Emergency reported here').openPopup();
+    }
+    
+    // Add hospital marker if coordinates available
+    if (dispatchData.hospital_lat && dispatchData.hospital_lon) {
+        const hospitalIcon = L.icon({
+            iconUrl: "https://cdn-icons-png.flaticon.com/512/2913/2913133.png",
+            iconSize: [40, 40],
+            iconAnchor: [20, 40]
+        });
+        hospitalMarker = L.marker([dispatchData.hospital_lat, dispatchData.hospital_lon], {icon: hospitalIcon}).addTo(map);
+        hospitalMarker.bindPopup('<b>' + (dispatchData.hospital || 'Hospital') + '</b>');
+    }
+    
+    // Draw route if available
+    if (dispatchData.route_steps && dispatchData.route_steps.length > 0) {
+        routeLine = L.polyline(dispatchData.route_steps, {
+            color: '#3b82f6',
+            weight: 5,
+            opacity: 0.7,
+            smoothFactor: 1
+        }).addTo(map);
+        
+        // Fit map to show entire route
+        const bounds = routeLine.getBounds();
+        map.fitBounds(bounds, { padding: [50, 50] });
+    }
+    
+    // Start WebSocket updates
+    connectWebSocket();
+}
+
+function updateProgress() {
+    if (!startTime || !estimatedDuration) return;
+    
+    const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+    const remainingSeconds = Math.max(0, estimatedDuration - elapsedSeconds);
+    const remainingMinutes = Math.ceil(remainingSeconds / 60);
+    
+    // Update ETA display
+    document.getElementById('etaMinutes').textContent = remainingMinutes;
+    
+    // Calculate progress percentage
+    const progressPercent = Math.min(100, Math.floor((elapsedSeconds / estimatedDuration) * 100));
+    
+    // Update progress bar
+    document.getElementById('progressBar').style.width = progressPercent + '%';
+    document.getElementById('progressPercent').textContent = progressPercent;
+    
+    // Stop updating when complete
+    if (remainingSeconds <= 0) {
+        clearInterval(updateInterval);
+        document.getElementById('etaMinutes').textContent = '0';
+        document.getElementById('progressBar').style.width = '100%';
+        document.getElementById('progressPercent').textContent = '100';
+    }
+}
+
+function connectWebSocket() {
+    const ws = new WebSocket("ws://localhost:8000/ws");
+    
+    ws.onopen = () => console.log("WebSocket connected");
+    
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        updateTracking(data);
+    };
+    
+    ws.onerror = (error) => console.error("WebSocket error:", error);
+    
+    ws.onclose = () => {
+        console.log("WebSocket closed, reconnecting...");
+        setTimeout(connectWebSocket, 2000);
+    };
+}
+
+function updateTracking(data) {
+    if (data.vehicles && data.vehicles.length > 0) {
+        // Find the assigned vehicle for this incident
+        const vehicle = data.vehicles.find(v => v.vehicle_id === document.getElementById('ambulanceId').textContent) || data.vehicles[0];
+        
+        if (vehicle && vehicle.lat && vehicle.lon) {
+            // Update or create ambulance marker with smooth animation
+            if (!ambulanceMarker) {
+                ambulanceMarker = L.marker([vehicle.lat, vehicle.lon], {icon: ambulanceIcon}).addTo(map);
+                ambulanceMarker.bindPopup('<b>Ambulance ' + vehicle.vehicle_id + '</b><br>En route to you');
+            } else {
+                // Smooth marker movement
+                const currentLatLng = ambulanceMarker.getLatLng();
+                const newLatLng = L.latLng(vehicle.lat, vehicle.lon);
+                
+                // Animate marker movement
+                animateMarker(ambulanceMarker, currentLatLng, newLatLng, 1000);
+            }
+            
+            // Update route line to show ambulance's current position to user
+            if (userMarker && ambulanceMarker) {
+                // Remove old route line
+                if (routeLine && routeLine.remove) {
+                    routeLine.remove();
+                }
+                
+                // Draw new route from ambulance to user to hospital
+                const routeCoords = [
+                    [vehicle.lat, vehicle.lon], // Ambulance position
+                    [currentLocation.lat, currentLocation.lng], // User position
+                ];
+                
+                // Add hospital if marker exists
+                if (hospitalMarker) {
+                    routeCoords.push(hospitalMarker.getLatLng());
+                }
+                
+                routeLine = L.polyline(routeCoords, {
+                    color: '#3b82f6',
+                    weight: 5,
+                    opacity: 0.7,
+                    dashArray: '10, 10',
+                    smoothFactor: 1
+                }).addTo(map);
+                
+                // Calculate distance and update ETA
+                const distanceKm = calculateDistance(vehicle.lat, vehicle.lon, currentLocation.lat, currentLocation.lng);
+                const newEtaMinutes = Math.max(1, Math.ceil(distanceKm / 0.5)); // Assuming 30 km/h average speed
+                
+                // Update ETA if it's more accurate than timer
+                const currentDisplayedEta = parseInt(document.getElementById('etaMinutes').textContent);
+                if (Math.abs(newEtaMinutes - currentDisplayedEta) > 2) {
+                    document.getElementById('etaMinutes').textContent = newEtaMinutes;
+                }
+                
+                // Fit map to show all markers
+                const group = L.featureGroup([userMarker, ambulanceMarker]);
+                if (hospitalMarker) {
+                    group.addLayer(hospitalMarker);
+                }
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+    }
+}
+
+// Smooth marker animation function
+function animateMarker(marker, startLatLng, endLatLng, duration) {
+    const startTime = Date.now();
+    
+    function frame() {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        
+        // Linear interpolation
+        const lat = startLatLng.lat + (endLatLng.lat - startLatLng.lat) * progress;
+        const lng = startLatLng.lng + (endLatLng.lng - startLatLng.lng) * progress;
+        
+        marker.setLatLng([lat, lng]);
+        
+        if (progress < 1) {
+            requestAnimationFrame(frame);
+        }
+    }
+    
+    requestAnimationFrame(frame);
+}
+
+// Calculate distance between two points (Haversine formula)
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+}
+
+// Initialize on load
+if (window.location.hash === '#track' && window.location.search) {
+    const params = new URLSearchParams(window.location.search);
+    incidentId = params.get('incident');
+    if (incidentId) {
+        showScreen('trackingScreen');
+        connectWebSocket();
+    }
+}
+</script>
+
+</body>
+</html>

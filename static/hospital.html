@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AmbuHelp Hospital Portal</title>
+    <meta charset="utf-8"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        body { margin:0; padding:0; font-family: Arial, sans-serif; display:flex; height:100vh; }
+        #map { flex:2; }
+        #sidebar { flex:1; background:#f7f7f7; overflow-y:auto; padding:10px; }
+        .incident-card {
+            background:white; padding:10px; margin-bottom:10px; border-radius:6px;
+            box-shadow:0 2px 5px rgba(0,0,0,0.1);
+        }
+        .critical { border-left:5px solid red; }
+        .medium { border-left:5px solid orange; }
+        .low { border-left:5px solid green; }
+        .incident-card h4 { margin:0 0 5px 0; }
+        .incident-card p { margin:3px 0; }
+        .eta { font-weight:bold; margin-top:5px; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="sidebar">
+        <h3>Incoming Patients</h3>
+        <div id="incident-list"></div>
+    </div>
+
+<script>
+// --- Backend URLs ---
+const BASE_URL = "http://localhost:8000";
+const WS_URL = "ws://localhost:8000/ws";
+
+let map = L.map("map").setView([12.9716,77.5946], 13);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ maxZoom:19 }).addTo(map);
+
+// Custom icons for better visualization
+const ambulanceIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/831/831142.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40],
+    popupAnchor:[0,-40]
+});
+const patientIcon   = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/564/564619.png", 
+    iconSize:[35,35], 
+    iconAnchor:[17,35],
+    popupAnchor:[0,-35]
+});
+
+let vehicleMarkers = {};
+let incidentMarkers = {};
+
+function moveMarker(marker, latlng){
+    if(!marker) return;
+    marker.setLatLng(latlng);
+}
+
+function updateVehicles(vehicles){
+    vehicles.forEach(v=>{
+        if(!v.lat||!v.lon) return;
+        if(!vehicleMarkers[v.vehicle_id]){
+            vehicleMarkers[v.vehicle_id] = L.marker([v.lat,v.lon], {icon:ambulanceIcon, title:v.name}).addTo(map);
+        } else moveMarker(vehicleMarkers[v.vehicle_id], [v.lat,v.lon]);
+    });
+}
+
+function updateIncidents(incidents){
+    const container = document.getElementById("incident-list");
+    container.innerHTML="";
+    incidents.forEach(i=>{
+        if(!i.lat||!i.lon) return;
+
+        if(!incidentMarkers[i.incident_id]){
+            incidentMarkers[i.incident_id] = L.marker([i.lat,i.lon], {icon:patientIcon, title:i.caller_name}).addTo(map);
+        } else moveMarker(incidentMarkers[i.incident_id], [i.lat,i.lon]);
+
+        const div = document.createElement("div");
+        div.className="incident-card "+(i.severity.toLowerCase() || "medium");
+        div.innerHTML=`
+            <h4>${i.caller_name}</h4>
+            <p><strong>Severity:</strong> ${i.severity}</p>
+            <p><strong>Assigned Vehicle:</strong> ${i.vehicle_name || "Pending"}</p>
+            <p class="eta">
+                AI ETA: ${i.eta_s ? Math.round(i.eta_s/60)+" min" : "Calculating"}<br/>
+                OSRM ETA: ${i.eta_osrm_s ? Math.round(i.eta_osrm_s/60)+" min" : "Calculating"}
+            </p>
+            <p><strong>Status:</strong> ${i.status}</p>
+            <p><strong>Hospital:</strong> ${i.hospital || "Not Assigned"}</p>
+        `;
+        container.appendChild(div);
+    });
+}
+
+// --- Connect WebSocket ---
+function connectWS(){
+    let ws = new WebSocket(WS_URL);
+    ws.onopen = ()=>console.log("🟢 WS connected");
+    ws.onerror = e=>console.error("❌ WS error:", e);
+    ws.onclose = ()=>{ console.warn("⚠️ WS closed, reconnect in 2s"); setTimeout(connectWS,2000); };
+    ws.onmessage = msg=>{
+        try{
+            const data = JSON.parse(msg.data);
+            updateVehicles(data.vehicles);
+            // Show only vehicle_assigned or en_route incidents
+            updateIncidents(data.incidents.filter(i=>["vehicle_assigned","en_route"].includes(i.status)));
+        } catch(e){ console.error("WS parse error", e); }
+    };
+}
+connectWS();
+</script>
+</body>
+</html>

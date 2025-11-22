@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AmbuHelp Driver Portal</title>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 15px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.1);
+            z-index: 1000;
+            position: relative;
+        }
+
+        .driver-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .driver-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 1.2em;
+        }
+
+        .driver-details h2 {
+            color: #333;
+            margin: 0;
+            font-size: 1.2em;
+        }
+
+        .driver-details .status {
+            font-size: 0.9em;
+            color: #666;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status.online { color: #4CAF50; }
+        .status.busy { color: #FF9800; }
+        .status.offline { color: #f44336; }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary { background: #667eea; color: white; }
+        .btn-primary:hover { background: #5a6fd8; transform: translateY(-2px); }
+        
+        .btn-secondary { background: #f0f0f0; color: #333; }
+        .btn-secondary:hover { background: #e0e0e0; }
+
+        /* Main Content */
+        .main-container {
+            display: flex;
+            height: calc(100vh - 80px);
+            gap: 15px;
+            padding: 15px;
+        }
+
+        #map { 
+            flex: 2;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+
+        /* Dashboard Sidebar */
+        .dashboard {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            max-width: 400px;
+        }
+
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.1);
+            transform: translateX(-100%);
+            transition: transform 0.6s ease;
+        }
+
+        .stat-card:hover::before {
+            transform: translateX(100%);
+        }
+
+        .stat-card h3 {
+            font-size: 2em;
+            margin: 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        .stat-card p {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin: 5px 0 0 0;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Active Trips Section */
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            color: #333;
+            font-size: 1.2em;
+            font-weight: 600;
+        }
+
+        .trip-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .trip-card {
+            background: white;
+            border-radius: 12px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .trip-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+
+        .trip-card.critical { border-left-color: #f44336; }
+        .trip-card.medium { border-left-color: #ff9800; }
+        .trip-card.low { border-left-color: #4caf50; }
+
+        .trip-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+        }
+
+        .trip-info h4 {
+            margin: 0;
+            color: #333;
+            font-size: 1.1em;
+        }
+
+        .trip-info p {
+            margin: 2px 0;
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .severity-badge {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+
+        .severity-badge.high {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .severity-badge.medium {
+            background: #fff3e0;
+            color: #ef6c00;
+        }
+
+        .severity-badge.low {
+            background: #e8f5e8;
+            color: #2e7d32;
+        }
+
+        .trip-progress {
+            margin: 15px 0;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #f0f0f0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+
+        .trip-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 15px;
+        }
+
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.8em;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-success { background: #4CAF50; color: white; }
+        .btn-warning { background: #FF9800; color: white; }
+        .btn-danger { background: #f44336; color: white; }
+
+        .btn-small:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+
+        /* ETA Display */
+        .eta-display {
+            background: linear-gradient(135deg, #4CAF50, #45a049);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .eta-display h3 {
+            margin: 0;
+            font-size: 1.5em;
+        }
+
+        .eta-display p {
+            margin: 5px 0 0 0;
+            opacity: 0.9;
+        }
+
+        /* Pulse Animation */
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+
+        .pulse {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        /* Loading Animation */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 2px solid white;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .main-container {
+                flex-direction: column;
+                height: calc(100vh - 80px);
+            }
+            
+            #map { flex: 1; min-height: 300px; }
+            .dashboard { flex: none; max-width: none; max-height: 50vh; }
+            
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Custom Scrollbar */
+        .dashboard::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .dashboard::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.1);
+            border-radius: 3px;
+        }
+
+        .dashboard::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+<body>
+<div class="header">
+    <div class="driver-info">
+        <div class="driver-avatar" id="driverAvatar">D</div>
+        <div class="driver-details">
+            <h2 id="driverName">Driver Portal</h2>
+            <div class="status online" id="driverStatus">
+                <i class="fas fa-circle"></i>
+                <span>Online & Ready</span>
+            </div>
+        </div>
+    </div>
+    <div class="header-actions">
+        <button class="btn btn-secondary" onclick="toggleStatus()">
+            <i class="fas fa-power-off"></i>
+            Toggle Status
+        </button>
+        <button class="btn btn-primary" onclick="refreshData()">
+            <i class="fas fa-sync-alt"></i>
+            Refresh
+        </button>
+    </div>
+</div>
+
+<div class="main-container">
+    <div id="map"></div>
+    
+    <div class="dashboard">
+        <!-- Driver Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3 id="totalTrips">0</h3>
+                <p>Total Trips</p>
+            </div>
+            <div class="stat-card">
+                <h3 id="activeTrips">0</h3>
+                <p>Active</p>
+            </div>
+        </div>
+
+        <!-- Active Incidents -->
+        <div class="section-title">
+            <i class="fas fa-ambulance"></i>
+            <span>My Assigned Trips</span>
+        </div>
+        
+        <div class="trip-list" id="tripList">
+            <!-- Dynamic content will be inserted here -->
+        </div>
+    </div>
+</div>
+
+<script>
+const BASE_URL = "http://localhost:8000";
+const WS_URL = "ws://localhost:8000/ws";
+
+// Get driver info from URL params or prompt
+const urlParams = new URLSearchParams(window.location.search);
+let driverVehicleId = urlParams.get('vehicle') || prompt("Enter your vehicle ID for this driver session:") || "V100";
+let driverName = urlParams.get('driver') || prompt("Enter your name:") || "Driver";
+
+// Update header with driver info
+document.getElementById('driverName').textContent = driverName;
+document.getElementById('driverAvatar').textContent = driverName.charAt(0).toUpperCase();
+
+// Map setup
+let map = L.map("map").setView([12.9716, 77.5946], 13);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+
+// Custom icons for better visualization
+const ambulanceIcon = L.icon({ 
+    iconUrl: "https://cdn-icons-png.flaticon.com/512/831/831142.png", 
+    iconSize: [40, 40], 
+    iconAnchor: [20, 40],
+    popupAnchor: [0, -40]
+});
+
+const incidentIcon = L.icon({ 
+    iconUrl: "https://cdn-icons-png.flaticon.com/512/564/564619.png", 
+    iconSize: [35, 35], 
+    iconAnchor: [17, 35],
+    popupAnchor: [0, -35]
+});
+
+const hospitalIcon = L.icon({ 
+    iconUrl: "https://cdn-icons-png.flaticon.com/512/2913/2913133.png", 
+    iconSize: [40, 40], 
+    iconAnchor: [20, 40],
+    popupAnchor: [0, -40]
+});
+
+// State management
+let vehicleMarkers = {};
+let incidentMarkers = {};
+let hospitalMarkers = {};
+let routeLines = {};
+let myTrips = [];
+let tripProgress = {};
+let smoothAnimations = {};
+let stats = { totalTrips: 0, activeTrips: 0, completedToday: 0 };
+
+// Smooth marker movement with easing
+function smoothMoveMarker(marker, targetLatLng, duration = 2000) {
+    if (!marker) return;
+    
+    const startLatLng = marker.getLatLng();
+    const startTime = Date.now();
+    
+    function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+    
+    function animate() {
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = easeInOutCubic(progress);
+        
+        const lat = startLatLng.lat + (targetLatLng.lat - startLatLng.lat) * eased;
+        const lng = startLatLng.lng + (targetLatLng.lng - startLatLng.lng) * eased;
+        
+        marker.setLatLng([lat, lng]);
+        
+        if (progress < 1) {
+            requestAnimationFrame(animate);
+        }
+    }
+    
+    animate();
+}
+
+// Enhanced route drawing with real GPS coordinates
+function drawEnhancedRoute(incident) {
+    if (!incident.vehicle_id || !incident.lat || !incident.lon) return;
+
+    const vehiclePos = vehicleMarkers[incident.vehicle_id]?.getLatLng();
+    if (!vehiclePos) return;
+
+    let routeCoords = [];
+    
+    // Use detailed route_steps if available
+    if (incident.route_steps && incident.route_steps.length > 0) {
+        if (Array.isArray(incident.route_steps[0]) && incident.route_steps[0].length === 2) {
+            routeCoords = incident.route_steps;
+        } else if (incident.route_steps[0] && incident.route_steps[0].maneuver) {
+            incident.route_steps.forEach(step => {
+                if (step.maneuver && step.maneuver.location) {
+                    routeCoords.push([step.maneuver.location[1], step.maneuver.location[0]]);
+                }
+            });
+        }
+    } else {
+        // Fallback route
+        routeCoords = [
+            [vehiclePos.lat, vehiclePos.lng],
+            [incident.lat, incident.lon]
+        ];
+        if (incident.hospital_lat && incident.hospital_lon) {
+            routeCoords.push([incident.hospital_lat, incident.hospital_lon]);
+        }
+    }
+
+    // Remove existing route
+    if (routeLines[incident.incident_id]) {
+        map.removeLayer(routeLines[incident.incident_id]);
+    }
+
+    // Create new route with style based on status
+    const routeStyle = {
+        color: getRouteColor(incident.status),
+        weight: 5,
+        opacity: 0.8,
+        smoothFactor: 1,
+        dashArray: incident.status === 'reported' ? '10,10' : ''
+    };
+
+    routeLines[incident.incident_id] = L.polyline(routeCoords, routeStyle).addTo(map);
+    
+    // Add hospital marker if not exists
+    if (incident.hospital_lat && incident.hospital_lon && !hospitalMarkers[incident.incident_id]) {
+        hospitalMarkers[incident.incident_id] = L.marker([incident.hospital_lat, incident.hospital_lon], {
+            icon: hospitalIcon,
+            title: incident.hospital || "Hospital"
+        }).addTo(map);
+    }
+    
+    // Add incident marker
+    if (!incidentMarkers[incident.incident_id]) {
+        incidentMarkers[incident.incident_id] = L.marker([incident.lat, incident.lon], {
+            icon: incidentIcon,
+            title: `${incident.caller_name} - ${incident.severity}`
+        }).addTo(map);
+    }
+    
+    return routeCoords;
+}
+
+function getRouteColor(status) {
+    switch(status) {
+        case 'reported': return '#FF9800';
+        case 'vehicle_assigned': return '#2196F3';
+        case 'picked_up': return '#4CAF50';
+        case 'delivered': return '#9C27B0';
+        default: return '#666';
+    }
+}
+
+// Update vehicle positions with smooth animation
+function updateVehicles(vehicles) {
+    vehicles.forEach(v => {
+        if (v.lat == null || v.lon == null) return;
+        
+        const targetLatLng = L.latLng(v.lat, v.lon);
+        
+        if (!vehicleMarkers[v.vehicle_id]) {
+            vehicleMarkers[v.vehicle_id] = L.marker([v.lat, v.lon], {
+                icon: ambulanceIcon,
+                title: `${v.name} - ${v.available ? 'Available' : 'Busy'}`
+            }).addTo(map);
+            
+            // Highlight current driver's vehicle
+            if (v.vehicle_id === driverVehicleId) {
+                vehicleMarkers[v.vehicle_id].bindPopup(`
+                    <div style="text-align: center;">
+                        <strong>${driverName}</strong><br>
+                        <span style="color: #667eea;">${v.name}</span><br>
+                        Status: ${v.available ? '🟢 Available' : '🟡 On Trip'}
+                    </div>
+                `).openPopup();
+            }
+        } else {
+            smoothMoveMarker(vehicleMarkers[v.vehicle_id], targetLatLng);
+        }
+    });
+}
+
+// Enhanced trip management with AI ETA
+function updateMyTrips(incidents) {
+    const driverIncidents = incidents.filter(i => i.vehicle_id === driverVehicleId);
+    myTrips = driverIncidents;
+    
+    // Update stats
+    stats.activeTrips = driverIncidents.filter(i => i.status !== 'delivered').length;
+    stats.totalTrips = driverIncidents.length;
+    
+    updateStatsDisplay();
+    updateTripsList();
+    
+    // Draw routes and simulate AI ETA timing
+    driverIncidents.forEach(incident => {
+        if (incident.status !== 'delivered') {
+            const routeCoords = drawEnhancedRoute(incident);
+            simulateAIMovement(incident, routeCoords);
+        }
+    });
+}
+
+function updateStatsDisplay() {
+    document.getElementById('totalTrips').textContent = stats.totalTrips;
+    document.getElementById('activeTrips').textContent = stats.activeTrips;
+}
+
+function updateTripsList() {
+    const container = document.getElementById('tripList');
+    container.innerHTML = '';
+    
+    if (myTrips.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; padding: 40px; color: #666;">
+                <i class="fas fa-clipboard-list" style="font-size: 3em; margin-bottom: 15px; opacity: 0.3;"></i>
+                <p>No active trips assigned</p>
+                <p style="font-size: 0.9em;">You'll see your assignments here</p>
+            </div>
+        `;
+        return;
+    }
+    
+    myTrips.forEach(trip => {
+        const tripCard = createTripCard(trip);
+        container.appendChild(tripCard);
+    });
+}
+
+function createTripCard(trip) {
+    const div = document.createElement('div');
+    div.className = `trip-card ${trip.severity}`;
+    
+    const progress = getTripProgress(trip);
+    const eta = calculateETA(trip);
+    
+    div.innerHTML = `
+        <div class="trip-header">
+            <div class="trip-info">
+                <h4>${trip.caller_name}</h4>
+                <p><i class="fas fa-map-marker-alt"></i> ${trip.caller_phone || 'Emergency Call'}</p>
+                <p><i class="fas fa-hospital"></i> ${trip.hospital || 'City Hospital'}</p>
+            </div>
+            <div class="severity-badge ${trip.severity}">
+                ${trip.severity.toUpperCase()}
+            </div>
+        </div>
+        
+        <div class="trip-progress">
+            <div class="progress-bar">
+                <div class="progress-fill" style="width: ${progress}%"></div>
+            </div>
+            <p style="font-size: 0.8em; color: #666; margin-top: 5px;">
+                Status: ${formatStatus(trip.status)} • Progress: ${progress}%
+            </p>
+        </div>
+        
+        ${eta ? `
+        <div class="eta-display">
+            <h3>${eta}</h3>
+            <p>Estimated Arrival</p>
+        </div>
+        ` : ''}
+        
+        <div class="trip-actions">
+            ${getActionButtons(trip)}
+        </div>
+    `;
+    
+    return div;
+}
+
+function getTripProgress(trip) {
+    switch(trip.status) {
+        case 'reported': return 10;
+        case 'vehicle_assigned': return 25;
+        case 'en_route': return 50;
+        case 'picked_up': return 75;
+        case 'delivered': return 100;
+        default: return 0;
+    }
+}
+
+function calculateETA(trip) {
+    if (trip.eta_s) {
+        const minutes = Math.ceil(trip.eta_s / 60);
+        return `${minutes} min`;
+    }
+    return null;
+}
+
+function formatStatus(status) {
+    const statusMap = {
+        'reported': 'New Call',
+        'vehicle_assigned': 'Assigned',
+        'en_route': 'En Route',
+        'picked_up': 'Patient Onboard',
+        'delivered': 'Completed'
+    };
+    return statusMap[status] || status;
+}
+
+function getActionButtons(trip) {
+    switch(trip.status) {
+        case 'vehicle_assigned':
+            return `<button class="btn-small btn-warning" onclick="updateTripStatus('${trip.incident_id}', 'en_route')">
+                        <i class="fas fa-route"></i> Start Journey
+                    </button>`;
+        case 'en_route':
+            return `<button class="btn-small btn-success" onclick="updateTripStatus('${trip.incident_id}', 'picked_up')">
+                        <i class="fas fa-user-check"></i> Patient Picked Up
+                    </button>`;
+        case 'picked_up':
+            return `<button class="btn-small btn-success" onclick="updateTripStatus('${trip.incident_id}', 'delivered')">
+                        <i class="fas fa-hospital"></i> Delivered to Hospital
+                    </button>`;
+        default:
+            return '';
+    }
+}
+
+// AI-based movement simulation
+function simulateAIMovement(incident, routeCoords) {
+    if (!routeCoords || routeCoords.length < 2) return;
+    if (!vehicleMarkers[incident.vehicle_id]) return;
+    
+    const vehicle = vehicleMarkers[incident.vehicle_id];
+    const totalDistance = calculateRouteDistance(routeCoords);
+    const estimatedTime = incident.eta_s || 600; // fallback 10 minutes
+    
+    // Move vehicle along route based on AI ETA
+    let currentIndex = 0;
+    const moveInterval = setInterval(() => {
+        if (currentIndex >= routeCoords.length - 1 || incident.status === 'delivered') {
+            clearInterval(moveInterval);
+            return;
+        }
+        
+        const nextPoint = routeCoords[currentIndex + 1];
+        smoothMoveMarker(vehicle, L.latLng(nextPoint[0], nextPoint[1]), 3000);
+        currentIndex++;
+        
+    }, estimatedTime / routeCoords.length * 1000);
+}
+
+function calculateRouteDistance(coords) {
+    let distance = 0;
+    for (let i = 0; i < coords.length - 1; i++) {
+        distance += haversineDistance(
+            coords[i][0], coords[i][1],
+            coords[i + 1][0], coords[i + 1][1]
+        );
+    }
+    return distance;
+}
+
+function haversineDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371000; // Earth's radius in meters
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+}
+
+// Trip status updates
+async function updateTripStatus(incidentId, newStatus) {
+    try {
+        const response = await fetch(`${BASE_URL}/incident/update_status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                incident_id: incidentId, 
+                status: newStatus 
+            })
+        });
+        
+        if (response.ok) {
+            // Update UI immediately for better UX
+            const trip = myTrips.find(t => t.incident_id === incidentId);
+            if (trip) {
+                trip.status = newStatus;
+                updateTripsList();
+                
+                // Show success notification
+                showNotification(`Trip status updated to: ${formatStatus(newStatus)}`, 'success');
+            }
+        }
+    } catch (error) {
+        console.error('Error updating trip status:', error);
+        showNotification('Failed to update trip status', 'error');
+    }
+}
+
+// Utility functions
+function toggleStatus() {
+    const statusElement = document.getElementById('driverStatus');
+    const currentStatus = statusElement.classList.contains('online') ? 'online' : 'offline';
+    
+    if (currentStatus === 'online') {
+        statusElement.className = 'status offline';
+        statusElement.innerHTML = '<i class="fas fa-circle"></i><span>Offline</span>';
+    } else {
+        statusElement.className = 'status online';
+        statusElement.innerHTML = '<i class="fas fa-circle"></i><span>Online & Ready</span>';
+    }
+    
+    showNotification(`Status changed to ${currentStatus === 'online' ? 'offline' : 'online'}`, 'info');
+}
+
+function refreshData() {
+    const btn = event.target.closest('.btn');
+    const icon = btn.querySelector('.fas');
+    
+    icon.style.animation = 'spin 1s linear infinite';
+    setTimeout(() => {
+        icon.style.animation = '';
+        showNotification('Data refreshed successfully', 'success');
+    }, 1000);
+}
+
+function showNotification(message, type = 'info') {
+    const notification = document.createElement('div');
+    notification.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: ${type === 'success' ? '#4CAF50' : type === 'error' ? '#f44336' : '#2196F3'};
+        color: white;
+        padding: 15px 20px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        z-index: 10000;
+        animation: slideIn 0.3s ease;
+    `;
+    notification.textContent = message;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.style.animation = 'slideOut 0.3s ease forwards';
+        setTimeout(() => notification.remove(), 300);
+    }, 3000);
+}
+
+// WebSocket connection for real-time updates
+function connectWebSocket() {
+    const ws = new WebSocket(WS_URL);
+    
+    ws.onopen = () => {
+        console.log('🟢 Driver WebSocket connected');
+        showNotification('Connected to dispatch center', 'success');
+    };
+    
+    ws.onmessage = (event) => {
+        try {
+            const data = JSON.parse(event.data);
+            updateVehicles(data.vehicles || []);
+            updateMyTrips(data.incidents || []);
+        } catch (error) {
+            console.error('WebSocket message error:', error);
+        }
+    };
+    
+    ws.onerror = (error) => {
+        console.error('❌ WebSocket error:', error);
+        showNotification('Connection error - retrying...', 'error');
+    };
+    
+    ws.onclose = () => {
+        console.warn('⚠️ WebSocket closed - reconnecting in 3s');
+        setTimeout(connectWebSocket, 3000);
+    };
+}
+
+// Initialize application
+document.addEventListener('DOMContentLoaded', () => {
+    // Add CSS animations
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+    `;
+    document.head.appendChild(style);
+    
+    // Start WebSocket connection
+    connectWebSocket();
+    
+    // Initial data load
+    setTimeout(() => {
+        showNotification(`Welcome back, ${driverName}!`, 'info');
+    }, 1000);
+});
+</script>
+        i.incident_id &&
+        i.lat != null && i.lon != null &&
+        i.hospital_lat != null && i.hospital_lon != null
+    );
+
+    const container = document.getElementById("incident-list");
+    container.innerHTML = "";
+
+    myIncidents.forEach(i=>{
+        if(!incidentMarkers[i.incident_id]){
+            incidentMarkers[i.incident_id] = L.marker([i.lat,i.lon], {icon:incidentIcon}).addTo(map);
+        } else incidentMarkers[i.incident_id].setLatLng([i.lat,i.lon]);
+
+        const div = document.createElement("div");
+        div.className = "incident-card "+(i.severity?.toLowerCase()||"medium");
+
+        const startDisabled = i.status !== "vehicle_assigned" ? "disabled" : "";
+        const reachedDisabled = i.status !== "en_route" ? "disabled" : "";
+
+        div.innerHTML=`
+            <h4>${i.caller_name}</h4>
+            <p><strong>Severity:</strong> ${i.severity}</p>
+            <p><strong>Hospital:</strong> ${i.hospital||"N/A"}</p>
+            <p><strong>Status:</strong> ${i.status}</p>
+            <button id="start-${i.incident_id}" ${startDisabled}>Start Trip</button>
+            <button id="reached-${i.incident_id}" ${reachedDisabled}>Mark Reached</button>
+        `;
+        container.appendChild(div);
+
+        buttonRefs[i.incident_id] = {
+            startBtn: document.getElementById(`start-${i.incident_id}`),
+            reachedBtn: document.getElementById(`reached-${i.incident_id}`)
+        };
+
+        buttonRefs[i.incident_id].startBtn.onclick = ()=>startTrip(i.incident_id, i.vehicle_id);
+        buttonRefs[i.incident_id].reachedBtn.onclick = ()=>markReached(i.incident_id, i.vehicle_id);
+
+        drawRoute(i);
+    });
+}
+
+// Start trip
+async function startTrip(incident_id, vehicle_id){
+    if(buttonRefs[incident_id]?.startBtn) buttonRefs[incident_id].startBtn.disabled = true;
+    animateMarker(incident_id, vehicle_id);
+    try{
+        await fetch(`${BASE_URL}/incident/update_status?incident_id=${incident_id}&status=en_route`, {method:"POST"});
+    } catch(err){ console.error(err); }
+}
+
+// Mark reached
+async function markReached(incident_id, vehicle_id){
+    if(buttonRefs[incident_id]?.reachedBtn) buttonRefs[incident_id].reachedBtn.disabled = true;
+    if(animationRequests[incident_id]) cancelAnimationFrame(animationRequests[incident_id]);
+    try{
+        await fetch(`${BASE_URL}/incident/update_status?incident_id=${incident_id}&status=reached`, {method:"POST"});
+    } catch(err){ console.error(err); }
+
+</script>
+</body>
+</html>

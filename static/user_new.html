@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AmbuHelp - Emergency Service</title>
+    <meta charset="utf-8"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height:100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { display:flex; height:100vh; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        
+        /* Emergency Overlay */
+        #emergency-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        #emergency-overlay.hidden {
+            display: none;
+        }
+        
+        .emergency-container {
+            text-align: center;
+            color: white;
+            max-width: 600px;
+        }
+        
+        .emergency-title {
+            font-size: 3.5em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .emergency-subtitle {
+            font-size: 1.4em;
+            margin-bottom: 60px;
+            opacity: 0.95;
+            line-height: 1.6;
+        }
+        
+        #main-emergency-btn {
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #ff4757, #e84118);
+            border: 8px solid rgba(255,255,255,0.3);
+            color: white;
+            font-size: 2em;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin: 0 auto 30px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 20px 60px rgba(0,0,0,0.4); }
+            50% { transform: scale(1.05); box-shadow: 0 25px 80px rgba(255,71,87,0.6); }
+        }
+        
+        #main-emergency-btn:hover {
+            transform: scale(1.1) !important;
+            background: linear-gradient(145deg, #ff6b81, #ff4757);
+        }
+        
+        #main-emergency-btn:active {
+            transform: scale(0.95) !important;
+        }
+        
+        #main-emergency-btn:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+            animation: none;
+        }
+        
+        .ambulance-emoji {
+            font-size: 4em;
+            margin-bottom: 10px;
+        }
+        
+        .emergency-info {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        
+        .emergency-info p {
+            font-size: 1.1em;
+            margin: 8px 0;
+        }
+        
+        /* Map View */
+        #map-view {
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+        
+        #map-view.active {
+            display: flex;
+        }
+        
+        #map { 
+            flex: 1; 
+            height: 100%; 
+        }
+        
+        #sidebar {
+            width: 420px;
+            background: white;
+            padding: 25px;
+            overflow-y: auto;
+            box-shadow: -5px 0 20px rgba(0,0,0,0.1);
+        }
+        
+        .header-info {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            text-align: center;
+        }
+        
+        .header-info .title {
+            font-weight: bold;
+            font-size: 1.5em;
+            margin-bottom: 8px;
+        }
+        
+        .header-info .subtitle {
+            opacity: 0.9;
+            font-size: 1em;
+        }
+        
+        .tracking-panel {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .tracking-title {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .status-card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: 0.3s;
+        }
+        
+        .status-card:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .status-card .label {
+            font-size: 0.85em;
+            color: #7f8c8d;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .status-card .value {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        
+        .eta-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-align: center;
+            padding: 20px;
+            border-radius: 10px;
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+        }
+        
+        .status-badge.dispatched {
+            background: #3498db;
+            color: white;
+        }
+        
+        .status-badge.enroute {
+            background: #f39c12;
+            color: white;
+        }
+        
+        .status-badge.arrived {
+            background: #2ecc71;
+            color: white;
+        }
+        
+        .status-badge.completed {
+            background: #95a5a6;
+            color: white;
+        }
+        
+        /* Details Modal */
+        #details-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 35px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            z-index: 2000;
+            max-width: 550px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        
+        #details-modal.active {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from { transform: translate(-50%, -60%); opacity: 0; }
+            to { transform: translate(-50%, -50%); opacity: 1; }
+        }
+        
+        .modal-title {
+            font-size: 2em;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        .form-group {
+            margin-bottom: 22px;
+        }
+        
+        .form-group label {
+            display: block;
+            font-weight: bold;
+            color: #34495e;
+            margin-bottom: 10px;
+            font-size: 1.05em;
+        }
+        
+        .form-group input,
+        .form-group textarea {
+            width: 100%;
+            padding: 14px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: 0.3s;
+        }
+        
+        .form-group input:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .emergency-categories {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 10px;
+        }
+        
+        .category-btn {
+            padding: 18px;
+            border: 3px solid #e0e0e0;
+            border-radius: 12px;
+            background: white;
+            cursor: pointer;
+            transition: 0.3s;
+            text-align: center;
+            font-size: 1em;
+        }
+        
+        .category-btn:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+            transform: translateY(-2px);
+        }
+        
+        .category-btn.selected {
+            border-color: #667eea;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: bold;
+            transform: scale(1.05);
+        }
+        
+        .category-btn .emoji {
+            font-size: 2.5em;
+            display: block;
+            margin-bottom: 8px;
+        }
+        
+        .submit-btn {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            margin-top: 10px;
+        }
+        
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .skip-btn {
+            width: 100%;
+            padding: 12px;
+            background: transparent;
+            color: #7f8c8d;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: 0.3s;
+        }
+        
+        .skip-btn:hover {
+            border-color: #95a5a6;
+            color: #2c3e50;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Emergency Button Overlay -->
+<div id="emergency-overlay">
+    <div class="emergency-container">
+        <h1 class="emergency-title">🚨 AmbuHelp</h1>
+        <p class="emergency-subtitle">24/7 Emergency Ambulance Service<br>Press button for immediate dispatch</p>
+        
+        <button id="main-emergency-btn">
+            <div class="ambulance-emoji">🚑</div>
+            <div>CALL AMBULANCE</div>
+        </button>
+        
+        <div class="emergency-info">
+            <p>📍 <strong>Location:</strong> <span id="location-status">Detecting...</span></p>
+            <p>⚡ <strong>Response:</strong> Immediate dispatch</p>
+            <p>🏥 <strong>Service:</strong> 24/7 Available</p>
+        </div>
+    </div>
+</div>
+
+<!-- Map View (Hidden Initially) -->
+<div id="map-view">
+    <div id="map"></div>
+    <div id="sidebar">
+        <div class="header-info">
+            <div class="title">🚑 AmbuHelp Emergency</div>
+            <div class="subtitle">Live Tracking</div>
+        </div>
+        
+        <div class="tracking-panel">
+            <div class="tracking-title">
+                📍 Ambulance Status
+            </div>
+            
+            <div class="status-card">
+                <div class="label">Incident ID</div>
+                <div class="value" id="incident-id">-</div>
+            </div>
+            
+            <div class="status-card">
+                <div class="label">Ambulance</div>
+                <div class="value" id="vehicle-name">-</div>
+            </div>
+            
+            <div class="status-card">
+                <div class="label">Hospital</div>
+                <div class="value" id="hospital-name">-</div>
+            </div>
+            
+            <div class="status-card">
+                <div class="label">Status</div>
+                <div class="value">
+                    <span class="status-badge dispatched" id="status">Dispatched</span>
+                </div>
+            </div>
+            
+            <div class="eta-display" id="eta">
+                ⏱️ Calculating ETA...
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Details Modal (After Dispatch) -->
+<div id="details-modal">
+    <h2 class="modal-title">🚑 Ambulance Dispatched!</h2>
+    <p style="text-align: center; margin-bottom: 15px; color: #27ae60; font-size: 1.15em; font-weight: bold;">
+        ✅ Help is on the way!
+    </p>
+    <p style="text-align: center; margin-bottom: 25px; color: #7f8c8d; font-size: 0.95em;">
+        Please provide details about the emergency to help paramedics prepare:
+    </p>
+    
+    <form id="details-form">
+        <!-- Emergency Type Selection -->
+        <div class="form-group">
+            <label>🚨 Select Emergency Type *</label>
+            <div class="emergency-categories">
+                <div class="category-btn" data-category="cardiac">
+                    <span class="emoji">❤️</span>
+                    <div>Cardiac</div>
+                </div>
+                <div class="category-btn" data-category="accident">
+                    <span class="emoji">🚗</span>
+                    <div>Accident</div>
+                </div>
+                <div class="category-btn" data-category="breathing">
+                    <span class="emoji">🫁</span>
+                    <div>Breathing</div>
+                </div>
+                <div class="category-btn" data-category="health">
+                    <span class="emoji">🤒</span>
+                    <div>Health Issue</div>
+                </div>
+            </div>
+            <input type="hidden" id="emergency-category" required>
+        </div>
+        
+        <div class="form-group">
+            <label>👤 Patient Name *</label>
+            <input type="text" id="patient-name" placeholder="Enter patient name" required>
+        </div>
+        
+        <div class="form-group">
+            <label>📞 Contact Number *</label>
+            <input type="tel" id="contact-number" placeholder="Enter contact number" required>
+        </div>
+        
+        <div class="form-group">
+            <label>📝 Additional Details</label>
+            <textarea id="additional-notes" rows="3" placeholder="Any important medical information, allergies, or current symptoms..."></textarea>
+        </div>
+        
+        <button type="submit" class="submit-btn">📤 Submit Details</button>
+        <button type="button" class="skip-btn" onclick="skipDetails()">Skip for Now (Ambulance is already on the way)</button>
+    </form>
+</div>
+
+<script>
+// ============ NO AUTHENTICATION - OPEN ACCESS ============
+const BASE_URL = "http://localhost:8000"; 
+let map = L.map("map").setView([12.9716,77.5946], 13);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ maxZoom:19 }).addTo(map);
+
+// Custom icons
+const ambulanceIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/831/831142.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40],
+    popupAnchor:[0,-40]
+});
+const incidentIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/564/564619.png", 
+    iconSize:[35,35], 
+    iconAnchor:[17,35],
+    popupAnchor:[0,-35]
+});
+const hospitalIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/2913/2913133.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40],
+    popupAnchor:[0,-40]
+});
+
+let vehicleMarkers = {};
+let userMarker = null;
+let hospitalMarker = null;
+let currentIncident = null;
+let routeLine = null;
+let liveETA = null;
+let userLocation = null;
+let selectedCategory = null;
+
+// ============ LOCATION DETECTION ============
+navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude, longitude} = pos.coords;
+    userLocation = {lat: latitude, lon: longitude};
+    userMarker = L.marker([latitude,longitude],{icon:incidentIcon, title:"Your Emergency Location"}).addTo(map);
+    map.setView([latitude,longitude],14);
+    document.getElementById('location-status').innerHTML = `Acquired (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
+}, error => {
+    document.getElementById('location-status').innerHTML = '<span style="color:#e74c3c;">Unable to detect</span>';
+    console.error('Location error:', error);
+});
+
+// ============ EMERGENCY CATEGORY SELECTION ============
+document.querySelectorAll('.category-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('selected'));
+        this.classList.add('selected');
+        selectedCategory = this.dataset.category;
+        document.getElementById('emergency-category').value = selectedCategory;
+    });
+});
+
+// ============ MAIN EMERGENCY BUTTON ============
+document.getElementById("main-emergency-btn").onclick = async ()=>{
+    if(!userLocation) { 
+        alert("⚠️ Cannot detect your location. Please enable location services and refresh the page."); 
+        return; 
+    }
+
+    const btn = document.getElementById("main-emergency-btn");
+    btn.disabled = true;
+    btn.innerHTML = '<div class="ambulance-emoji">⏳</div><div>DISPATCHING...</div>';
+
+    try{
+        // Step 1: Create incident (NO AUTHENTICATION REQUIRED)
+        const res1 = await fetch(`${BASE_URL}/incident`,{
+            method:"POST",
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                caller_name: "Anonymous User",
+                caller_phone: "Emergency Call",
+                lat: userLocation.lat, 
+                lon: userLocation.lon,
+                severity:"high"
+            })
+        });
+        
+        if (!res1.ok) {
+            throw new Error('Failed to create incident');
+        }
+        
+        const incidentData = await res1.json();
+        currentIncident = incidentData.id;
+
+        // Step 2: Dispatch vehicle immediately
+        const res2 = await fetch(`${BASE_URL}/dispatch/${currentIncident}`,{method:"POST"});
+        const dispatchData = await res2.json();
+        
+        if(dispatchData.error){ 
+            alert("❌ " + dispatchData.error); 
+            btn.disabled = false;
+            btn.innerHTML = '<div class="ambulance-emoji">🚑</div><div>CALL AMBULANCE</div>';
+            return; 
+        }
+
+        // Update UI
+        document.getElementById("incident-id").innerText = currentIncident;
+        document.getElementById("vehicle-name").innerText = dispatchData.vehicle_id;
+        document.getElementById("hospital-name").innerText = dispatchData.hospital;
+
+        // Start ETA countdown
+        liveETA = dispatchData.eta_s || null;
+        startLiveETACountdown();
+
+        // Switch to map view
+        document.getElementById("emergency-overlay").classList.add("hidden");
+        document.getElementById("map-view").classList.add("active");
+
+        // Show details modal
+        setTimeout(() => {
+            document.getElementById("details-modal").classList.add("active");
+        }, 1500);
+
+    } catch(e){ 
+        console.error(e); 
+        alert("❌ Emergency request failed. Please try again or call emergency services directly."); 
+        btn.disabled = false;
+        btn.innerHTML = '<div class="ambulance-emoji">🚑</div><div>CALL AMBULANCE</div>';
+    }
+};
+
+// ============ DETAILS FORM SUBMISSION ============
+document.getElementById("details-form").onsubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!selectedCategory) {
+        alert("Please select an emergency type");
+        return;
+    }
+    
+    const details = {
+        emergency_category: selectedCategory,
+        patient_name: document.getElementById("patient-name").value,
+        contact_number: document.getElementById("contact-number").value,
+        additional_notes: document.getElementById("additional-notes").value
+    };
+
+    try {
+        await fetch(`${BASE_URL}/incident/${currentIncident}/details`, {
+            method: "PATCH",
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(details)
+        });
+
+        document.getElementById("details-modal").classList.remove("active");
+        alert("✅ Details submitted successfully! Ambulance is on the way.");
+
+    } catch(e) {
+        console.error(e);
+        alert("⚠️ Could not submit details, but ambulance is still on the way!");
+        document.getElementById("details-modal").classList.remove("active");
+    }
+};
+
+function skipDetails() {
+    document.getElementById("details-modal").classList.remove("active");
+    alert("✅ Ambulance is on the way! You can track it on the map.");
+}
+
+// ============ HELPER FUNCTIONS ============
+function moveMarker(marker,newLatLng){
+    if(!marker) return;
+    const frames = 20;
+    const start = marker.getLatLng();
+    const deltaLat = (newLatLng.lat - start.lat)/frames;
+    const deltaLng = (newLatLng.lng - start.lng)/frames;
+    let count=0;
+    function step(){
+        if(count<frames){
+            marker.setLatLng([start.lat + deltaLat*count, start.lng + deltaLng*count]);
+            count++;
+            requestAnimationFrame(step);
+        } else marker.setLatLng(newLatLng);
+    }
+    step();
+}
+
+function updateVehicles(list){
+    list.forEach(v=>{
+        if(!v.lat||!v.lon) return;
+        if(!vehicleMarkers[v.vehicle_id]){
+            vehicleMarkers[v.vehicle_id] = L.marker([v.lat,v.lon],{icon:ambulanceIcon,title:v.vehicle_id}).addTo(map);
+        } else moveMarker(vehicleMarkers[v.vehicle_id], L.latLng(v.lat,v.lon));
+    });
+}
+
+function startLiveETACountdown(){
+    if(liveETA===null) return;
+    clearInterval(window.etaInterval);
+    window.etaInterval = setInterval(()=>{
+        if(liveETA>0){
+            liveETA--;
+            const mins = Math.floor(liveETA/60);
+            const secs = liveETA%60;
+            document.getElementById("eta").innerText = `⏱️ ${mins} min ${secs} sec`;
+        } else {
+            document.getElementById("eta").innerText = "✅ Ambulance Arrived!";
+            clearInterval(window.etaInterval);
+        }
+    },1000);
+}
+
+// ============ WEBSOCKET FOR LIVE UPDATES ============
+function connectWS(){
+    let ws = new WebSocket("ws://localhost:8000/ws");
+    ws.onopen = ()=>console.log("🟢 WS connected");
+    ws.onerror = e=>console.error("❌ WS error",e);
+    ws.onclose = ()=>{ console.warn("⚠️ WS closed, reconnect in 2s"); setTimeout(connectWS,2000); };
+    ws.onmessage = msg=>{
+        try{
+            const data = JSON.parse(msg.data);
+            updateVehicles(data.vehicles);
+
+            if(currentIncident){
+                const incident = data.incidents.find(i=>i.incident_id===currentIncident);
+                if(incident){
+                    // Add hospital marker
+                    if(incident.hospital_lat && incident.hospital_lon && !hospitalMarker){
+                        hospitalMarker = L.marker([incident.hospital_lat, incident.hospital_lon], {
+                            icon: hospitalIcon,
+                            title: incident.hospital || "Hospital"
+                        }).addTo(map);
+                    }
+
+                    // Draw route
+                    if(incident.route_steps && incident.route_steps.length > 0){
+                        if(routeLine) map.removeLayer(routeLine);
+                        let coords = incident.route_steps;
+                        if(incident.route_steps[0] && incident.route_steps[0].maneuver){
+                            coords = [];
+                            incident.route_steps.forEach(step => {
+                                if(step.maneuver && step.maneuver.location){
+                                    coords.push([step.maneuver.location[1], step.maneuver.location[0]]);
+                                }
+                            });
+                        }
+                        routeLine = L.polyline(coords, {
+                            color: '#2196F3',
+                            weight: 4,
+                            opacity: 0.8
+                        }).addTo(map);
+                        const bounds = routeLine.getBounds();
+                        if(bounds.isValid()){
+                            map.fitBounds(bounds, {padding: [50, 50]});
+                        }
+                    }
+                    
+                    // Update ETA
+                    if(incident.eta_s){
+                        liveETA = incident.eta_s;
+                    }
+                }
+            }
+        } catch(e){ console.error("WS parse error",e); }
+    };
+}
+connectWS();
+
+</script>
+</body>
+</html>

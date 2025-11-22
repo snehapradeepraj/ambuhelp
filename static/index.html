@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AmbuHelp Dispatcher</title>
+    <meta charset="utf-8"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        html, body { margin:0; padding:0; height:100%; font-family: Arial, sans-serif; }
+        #map { flex:1; }
+        #sidebar {
+            width: 400px;
+            background:#f4f4f4;
+            padding:10px;
+            overflow-y:auto;
+            border-left:1px solid #ccc;
+        }
+        body { display:flex; height:100vh; }
+        .incident {
+            padding:10px;
+            margin:5px 0;
+            border-radius:6px;
+            color:#fff;
+            display:flex;
+            justify-content: space-between;
+            align-items:center;
+        }
+        .incident.low { background:#2ecc71; }
+        .incident.medium { background:#f39c12; }
+        .incident.high { background:#e74c3c; }
+        .incident button {
+            padding:5px 8px;
+            cursor:pointer;
+            border:none;
+            border-radius:4px;
+        }
+        h3 { margin-top:0; }
+        .eta { font-size:0.9em; margin-top:2px; display:block; }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<div id="sidebar">
+    <h3>Active Incidents (AI ETA vs OSRM ETA)</h3>
+    <div id="incidents-list"></div>
+</div>
+
+<script>
+const BASE_URL = "http://127.0.0.1:8000";
+let map = L.map("map").setView([12.9716, 77.5946], 13);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{ maxZoom:19 }).addTo(map);
+
+// Custom icons for better visualization
+const ambulanceIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/831/831142.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40],
+    popupAnchor:[0,-40]
+});
+const incidentIcon  = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/564/564619.png", 
+    iconSize:[35,35], 
+    iconAnchor:[17,35],
+    popupAnchor:[0,-35]
+});
+const hospitalIcon = L.icon({ 
+    iconUrl:"https://cdn-icons-png.flaticon.com/512/2913/2913133.png", 
+    iconSize:[40,40], 
+    iconAnchor:[20,40],
+    popupAnchor:[0,-40]
+});
+
+let vehicleMarkers = {};
+let incidentMarkers = {};
+let hospitalMarkers = {};
+let routeLines = {};
+let animationRequests = {};
+
+// Smooth marker animation
+function moveMarker(marker, newLatLng){
+    if(!marker) return;
+    const frames = 20;
+    const start = marker.getLatLng();
+    const deltaLat = (newLatLng.lat - start.lat)/frames;
+    const deltaLng = (newLatLng.lng - start.lng)/frames;
+    let count=0;
+    function step(){
+        if(count<frames){
+            marker.setLatLng([start.lat + deltaLat*count, start.lng + deltaLng*count]);
+            count++;
+            animationRequests[marker._leaflet_id] = requestAnimationFrame(step);
+        } else marker.setLatLng(newLatLng);
+    }
+    step();
+}
+
+// Update vehicle markers
+function updateVehicles(list){
+    list.forEach(v=>{
+        if(!v.lat||!v.lon) return;
+        if(!vehicleMarkers[v.vehicle_id]){
+            vehicleMarkers[v.vehicle_id] = L.marker([v.lat,v.lon],{title:v.name,icon:ambulanceIcon}).addTo(map);
+        } else moveMarker(vehicleMarkers[v.vehicle_id], L.latLng(v.lat,v.lon));
+    });
+}
+
+// Update incidents and draw routes
+function updateIncidents(list){
+    const container = document.getElementById("incidents-list");
+    container.innerHTML="";
+
+    // Sort by severity: high > medium > low
+    list.sort((a,b)=>{
+        const severityScore = {low:1, medium:2, high:3};
+        return (severityScore[b.severity.toLowerCase()]||1)-(severityScore[a.severity.toLowerCase()]||1);
+    });
+
+    list.forEach(i=>{
+        if(!i.lat||!i.lon) return;
+
+        // Incident marker
+        if(!incidentMarkers[i.incident_id]){
+            incidentMarkers[i.incident_id] = L.marker([i.lat,i.lon],{title:i.caller_name,icon:incidentIcon}).addTo(map);
+        } else moveMarker(incidentMarkers[i.incident_id], L.latLng(i.lat,i.lon));
+
+        // Sidebar
+        const div = document.createElement("div");
+        div.className=`incident ${i.severity.toLowerCase()}`;
+        div.innerHTML=`
+            <div>
+                <strong>${i.caller_name}</strong> (${i.severity})<br/>
+                Status: ${i.status}<br/>
+                Hospital: ${i.hospital?i.hospital:"N/A"}<br/>
+                <span class="eta">AI ETA: ${i.eta_s ? Math.round(i.eta_s/60)+' min':''}</span>
+                <span class="eta">OSRM ETA: ${i.eta_osrm_s ? Math.round(i.eta_osrm_s/60)+' min':''}</span>
+            </div>
+            <button ${i.status!=='reported'?"disabled":""} onclick="dispatch('${i.incident_id}')">Dispatch</button>
+        `;
+        container.appendChild(div);
+
+        // Draw route using route_steps
+        let coords=[];
+        if(i.route_steps && i.route_steps.length > 0){
+            // Check if route_steps is in [lat, lon] format
+            if(Array.isArray(i.route_steps[0]) && i.route_steps[0].length === 2){
+                // Already in correct format
+                coords = i.route_steps;
+            } else if(i.route_steps[0] && i.route_steps[0].maneuver){
+                // Old format with maneuver objects
+                i.route_steps.forEach(step => {
+                    if(step.maneuver && step.maneuver.location){
+                        coords.push([step.maneuver.location[1], step.maneuver.location[0]]);
+                    }
+                });
+            }
+        } else if(i.vehicle_id && vehicleMarkers[i.vehicle_id]){
+            // Fallback: draw straight lines
+            const v = vehicleMarkers[i.vehicle_id].getLatLng();
+            coords=[[v.lat,v.lng],[i.lat,i.lon]];
+            if(i.hospital_lat && i.hospital_lon) coords.push([i.hospital_lat,i.hospital_lon]);
+        }
+
+        if(coords.length > 1){
+            if(routeLines[i.incident_id]) map.removeLayer(routeLines[i.incident_id]);
+            routeLines[i.incident_id] = L.polyline(coords, {
+                color: i.status === 'reported' ? '#FFA726' : '#2196F3',
+                weight: 4,
+                opacity: 0.7,
+                dashArray: i.route_steps && i.route_steps.length > 0 ? "" : "10,10",
+                smoothFactor: 1
+            }).addTo(map);
+        }
+        
+        // Add hospital marker
+        if(i.hospital_lat && i.hospital_lon && !hospitalMarkers[i.incident_id]){
+            hospitalMarkers[i.incident_id] = L.marker([i.hospital_lat, i.hospital_lon], {
+                icon: hospitalIcon,
+                title: i.hospital || "Hospital"
+            }).addTo(map);
+        }
+    });
+}
+
+// Dispatch vehicle
+async function dispatch(incident_id){
+    try{
+        const res = await fetch(`${BASE_URL}/dispatch/${incident_id}`,{method:"POST"});
+        const data = await res.json();
+        if(data.error){ alert(data.error); return; }
+        alert(`Vehicle ${data.vehicle_id} dispatched. ETA: ${Math.round(data.eta_s/60)} min`);
+    } catch(err){ console.error(err); alert("Dispatch failed!"); }
+}
+
+// WebSocket connection
+function connectWS(){
+    let ws = new WebSocket("ws://localhost:8000/ws");
+    ws.onopen = ()=>console.log("🟢 WS connected");
+    ws.onerror = e=>console.error("❌ WS error:", e);
+    ws.onclose = ()=>{ console.warn("⚠️ WS closed, reconnect in 2s"); setTimeout(connectWS,2000); };
+    ws.onmessage = msg=>{
+        try{
+            const data = JSON.parse(msg.data);
+            updateVehicles(data.vehicles);
+            updateIncidents(data.incidents);
+        } catch(e){ console.error("WS parse error",e); }
+    };
+}
+connectWS();
+</script>
+</body>
+</html>

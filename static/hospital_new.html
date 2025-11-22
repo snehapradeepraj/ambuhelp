@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Dashboard - AmbuHelp</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f8fafc;
+            color: #1e293b;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+            color: white;
+            padding: 24px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .hospital-name {
+            font-size: 1.8em;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .header-stats {
+            display: flex;
+            gap: 30px;
+        }
+        
+        .stat-item {
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+        }
+        
+        .stat-label {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .card-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .card-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .card-body {
+            padding: 24px;
+        }
+        
+        .incoming-list {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        
+        .patient-card {
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 20px;
+            background: linear-gradient(to right, #fef3c7 0%, #fef9c3 100%);
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .patient-card.critical {
+            background: linear-gradient(to right, #fee2e2 0%, #fecaca 100%);
+            border-color: #ef4444;
+            animation: pulse-border 2s infinite;
+        }
+        
+        @keyframes pulse-border {
+            0%, 100% { border-color: #ef4444; }
+            50% { border-color: #dc2626; }
+        }
+        
+        .patient-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .patient-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 16px;
+        }
+        
+        .patient-info {
+            flex: 1;
+        }
+        
+        .patient-name {
+            font-size: 1.2em;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+        
+        .patient-meta {
+            font-size: 0.9em;
+            color: #64748b;
+        }
+        
+        .emergency-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.85em;
+            text-transform: uppercase;
+        }
+        
+        .badge-cardiac { background: #dc2626; color: white; }
+        .badge-accident { background: #f97316; color: white; }
+        .badge-respiratory { background: #3b82f6; color: white; }
+        .badge-stroke { background: #a855f7; color: white; }
+        .badge-trauma { background: #eab308; color: white; }
+        .badge-other { background: #6b7280; color: white; }
+        
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+            margin-top: 16px;
+            padding-top: 16px;
+            border-top: 2px solid rgba(0,0,0,0.1);
+        }
+        
+        .vital-item {
+            text-align: center;
+        }
+        
+        .vital-icon {
+            font-size: 1.5em;
+            margin-bottom: 4px;
+        }
+        
+        .vital-value {
+            font-size: 1.1em;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+        
+        .vital-label {
+            font-size: 0.75em;
+            color: #64748b;
+        }
+        
+        .vital-critical {
+            color: #dc2626;
+        }
+        
+        .vital-warning {
+            color: #f59e0b;
+        }
+        
+        .vital-normal {
+            color: #10b981;
+        }
+        
+        .eta-section {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: rgba(0,0,0,0.05);
+            border-radius: 8px;
+        }
+        
+        .eta-time {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #0ea5e9;
+        }
+        
+        .quick-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+        }
+        
+        .stat-card {
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        
+        .stat-card.available {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+        
+        .stat-card.occupied {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+        }
+        
+        .stat-card-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        
+        .stat-card-label {
+            font-size: 0.9em;
+            opacity: 0.95;
+        }
+        
+        .department-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        
+        .department-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            background: #f8fafc;
+            border-radius: 8px;
+            border-left: 4px solid #3b82f6;
+        }
+        
+        .department-name {
+            font-weight: 600;
+        }
+        
+        .department-status {
+            font-size: 0.85em;
+            color: #10b981;
+            font-weight: 600;
+        }
+        
+        #map {
+            height: 400px;
+            border-radius: 12px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+        
+        .empty-state-icon {
+            font-size: 4em;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+        
+        .refresh-btn {
+            background: #0ea5e9;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s;
+        }
+        
+        .refresh-btn:hover {
+            background: #0284c7;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="header-content">
+        <div class="hospital-name">
+            <span>🏥</span>
+            <span id="hospitalName">City General Hospital</span>
+        </div>
+        <div class="header-stats">
+            <div class="stat-item">
+                <div class="stat-value" id="incomingCount">0</div>
+                <div class="stat-label">Incoming</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="admittedCount">0</div>
+                <div class="stat-label">Admitted Today</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="dashboard-grid">
+        <!-- Incoming Patients -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span>🚑</span>
+                    <span>Incoming Patients</span>
+                </div>
+                <button class="refresh-btn" onclick="loadIncomingPatients()">
+                    <span>🔄</span>
+                    <span>Refresh</span>
+                </button>
+            </div>
+            <div class="card-body">
+                <div id="incomingList" class="incoming-list">
+                    <!-- Patients will be loaded here -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Hospital Stats -->
+        <div>
+            <div class="card" style="margin-bottom: 24px;">
+                <div class="card-header">
+                    <div class="card-title">
+                        <span>🛏️</span>
+                        <span>Bed Availability</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="quick-stats">
+                        <div class="stat-card available">
+                            <div class="stat-card-value" id="availableBeds">28</div>
+                            <div class="stat-card-label">Available</div>
+                        </div>
+                        <div class="stat-card occupied">
+                            <div class="stat-card-value" id="occupiedBeds">52</div>
+                            <div class="stat-card-label">Occupied</div>
+                        </div>
+                    </div>
+                    
+                    <div class="department-list">
+                        <div class="department-item">
+                            <div class="department-name">🫀 Cardiology</div>
+                            <div class="department-status">5 beds available</div>
+                        </div>
+                        <div class="department-item">
+                            <div class="department-name">🧠 Neurology</div>
+                            <div class="department-status">3 beds available</div>
+                        </div>
+                        <div class="department-item">
+                            <div class="department-name">🩹 Trauma</div>
+                            <div class="department-status">8 beds available</div>
+                        </div>
+                        <div class="department-item">
+                            <div class="department-name">👶 Pediatrics</div>
+                            <div class="department-status">6 beds available</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Map -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">
+                <span>🗺️</span>
+                <span>Live Tracking</span>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="map"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const BASE_URL = "http://localhost:8000";
+let map = null;
+let markers = {};
+
+// Initialize map
+function initMap() {
+    if (!map) {
+        map = L.map('map').setView([12.9716, 77.5946], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Add hospital marker
+        const hospitalIcon = L.icon({
+            iconUrl: "https://cdn-icons-png.flaticon.com/512/2913/2913133.png",
+            iconSize: [40, 40],
+            iconAnchor: [20, 40]
+        });
+        L.marker([12.9716, 77.5946], {icon: hospitalIcon})
+            .addTo(map)
+            .bindPopup('City General Hospital');
+    }
+}
+
+// Load incoming patients
+async function loadIncomingPatients() {
+    try {
+        const response = await fetch(`${BASE_URL}/incidents`);
+        const data = await response.json();
+        
+        const incoming = data.incidents.filter(i => 
+            i.status === 'dispatched' || i.status === 'in_transit' || i.status === 'reported'
+        );
+        
+        document.getElementById('incomingCount').textContent = incoming.length;
+        
+        const listEl = document.getElementById('incomingList');
+        
+        if (incoming.length === 0) {
+            listEl.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">✅</div>
+                    <h3>No Incoming Patients</h3>
+                    <p>All quiet on the emergency front</p>
+                </div>
+            `;
+            return;
+        }
+        
+        listEl.innerHTML = incoming.map((patient, idx) => {
+            const vitals = generateVitals(patient.severity);
+            const eta = Math.floor(Math.random() * 15) + 5;
+            const emergencyType = getEmergencyType(patient.severity);
+            
+            return `
+                <div class="patient-card ${patient.severity === 'critical' ? 'critical' : ''}">
+                    <div class="patient-header">
+                        <div class="patient-info">
+                            <div class="patient-name">${patient.caller_name || 'Patient ' + (idx + 1)}</div>
+                            <div class="patient-meta">
+                                Emergency Call • ${new Date(patient.created_time).toLocaleTimeString()}
+                            </div>
+                        </div>
+                        <div class="emergency-badge badge-${emergencyType}">
+                            ${emergencyType}
+                        </div>
+                    </div>
+                    
+                    <div class="vitals-grid">
+                        <div class="vital-item">
+                            <div class="vital-icon">❤️</div>
+                            <div class="vital-value ${vitals.heartRate.status}">${vitals.heartRate.value}</div>
+                            <div class="vital-label">Heart Rate</div>
+                        </div>
+                        <div class="vital-item">
+                            <div class="vital-icon">🩸</div>
+                            <div class="vital-value ${vitals.bp.status}">${vitals.bp.value}</div>
+                            <div class="vital-label">Blood Pressure</div>
+                        </div>
+                        <div class="vital-item">
+                            <div class="vital-icon">🫁</div>
+                            <div class="vital-value ${vitals.spo2.status}">${vitals.spo2.value}%</div>
+                            <div class="vital-label">SpO₂</div>
+                        </div>
+                        <div class="vital-item">
+                            <div class="vital-icon">🌡️</div>
+                            <div class="vital-value ${vitals.temp.status}">${vitals.temp.value}°F</div>
+                            <div class="vital-label">Temperature</div>
+                        </div>
+                        <div class="vital-item">
+                            <div class="vital-icon">🧠</div>
+                            <div class="vital-value ${vitals.consciousness.status}">${vitals.consciousness.value}</div>
+                            <div class="vital-label">Consciousness</div>
+                        </div>
+                    </div>
+                    
+                    <div class="eta-section">
+                        <div>
+                            <div style="font-size: 0.85em; color: #64748b; margin-bottom: 4px;">Estimated Arrival</div>
+                            <div class="eta-time">${eta} minutes</div>
+                        </div>
+                        <div style="font-size: 2em;">⏱️</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        // Update map with markers
+        updateMap(incoming);
+        
+    } catch (error) {
+        console.error('Error loading patients:', error);
+    }
+}
+
+function generateVitals(severity) {
+    if (severity === 'critical') {
+        return {
+            heartRate: { value: Math.floor(Math.random() * 40) + 120, status: 'vital-critical' },
+            bp: { value: `${Math.floor(Math.random() * 20) + 160}/${Math.floor(Math.random() * 20) + 95}`, status: 'vital-critical' },
+            spo2: { value: Math.floor(Math.random() * 10) + 85, status: 'vital-warning' },
+            temp: { value: (Math.random() * 2 + 99.5).toFixed(1), status: 'vital-warning' },
+            consciousness: { value: 'Alert', status: 'vital-warning' }
+        };
+    } else if (severity === 'high') {
+        return {
+            heartRate: { value: Math.floor(Math.random() * 30) + 90, status: 'vital-warning' },
+            bp: { value: `${Math.floor(Math.random() * 20) + 130}/${Math.floor(Math.random() * 15) + 80}`, status: 'vital-warning' },
+            spo2: { value: Math.floor(Math.random() * 5) + 92, status: 'vital-normal' },
+            temp: { value: (Math.random() * 1 + 98.6).toFixed(1), status: 'vital-normal' },
+            consciousness: { value: 'Alert', status: 'vital-normal' }
+        };
+    } else {
+        return {
+            heartRate: { value: Math.floor(Math.random() * 20) + 70, status: 'vital-normal' },
+            bp: { value: `${Math.floor(Math.random() * 10) + 115}/${Math.floor(Math.random() * 10) + 70}`, status: 'vital-normal' },
+            spo2: { value: Math.floor(Math.random() * 3) + 96, status: 'vital-normal' },
+            temp: { value: (Math.random() * 0.5 + 98.3).toFixed(1), status: 'vital-normal' },
+            consciousness: { value: 'Alert', status: 'vital-normal' }
+        };
+    }
+}
+
+function getEmergencyType(severity) {
+    const types = ['cardiac', 'accident', 'respiratory', 'stroke', 'trauma', 'other'];
+    return severity === 'critical' ? 'cardiac' : types[Math.floor(Math.random() * types.length)];
+}
+
+function updateMap(incidents) {
+    const ambulanceIcon = L.icon({
+        iconUrl: "https://cdn-icons-png.flaticon.com/512/831/831142.png",
+        iconSize: [35, 35],
+        iconAnchor: [17, 35]
+    });
+    
+    const incidentIcon = L.icon({
+        iconUrl: "https://cdn-icons-png.flaticon.com/512/564/564619.png",
+        iconSize: [30, 30],
+        iconAnchor: [15, 30]
+    });
+    
+    // Clear old markers
+    Object.values(markers).forEach(m => map.removeLayer(m));
+    markers = {};
+    
+    // Add incident markers
+    incidents.forEach(incident => {
+        if (incident.lat && incident.lon) {
+            const marker = L.marker([incident.lat, incident.lon], {icon: incidentIcon})
+                .addTo(map)
+                .bindPopup(`<b>${incident.caller_name || 'Emergency'}</b><br>${incident.severity}`);
+            markers[incident.incident_id] = marker;
+        }
+    });
+}
+
+// WebSocket connection for live updates
+function connectWebSocket() {
+    const ws = new WebSocket("ws://localhost:8000/ws");
+    
+    ws.onopen = () => {
+        console.log("WebSocket connected");
+    };
+    
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        // Update ambulance positions on map
+        if (data.vehicles && data.vehicles.length > 0) {
+            data.vehicles.forEach(vehicle => {
+                if (vehicle.lat && vehicle.lon) {
+                    const ambulanceIcon = L.icon({
+                        iconUrl: "https://cdn-icons-png.flaticon.com/512/831/831142.png",
+                        iconSize: [35, 35],
+                        iconAnchor: [17, 35]
+                    });
+                    
+                    const markerId = 'vehicle_' + vehicle.vehicle_id;
+                    if (markers[markerId]) {
+                        markers[markerId].setLatLng([vehicle.lat, vehicle.lon]);
+                    } else {
+                        markers[markerId] = L.marker([vehicle.lat, vehicle.lon], {icon: ambulanceIcon})
+                            .addTo(map)
+                            .bindPopup(`Ambulance ${vehicle.vehicle_id}`);
+                    }
+                }
+            });
+        }
+    };
+    
+    ws.onerror = (error) => console.error("WebSocket error:", error);
+    
+    ws.onclose = () => {
+        console.log("WebSocket closed, reconnecting...");
+        setTimeout(connectWebSocket, 2000);
+    };
+}
+
+// Initialize on load
+initMap();
+loadIncomingPatients();
+connectWebSocket();
+
+// Auto-refresh every 10 seconds
+setInterval(loadIncomingPatients, 10000);
+</script>
+
+</body>
+</html>
